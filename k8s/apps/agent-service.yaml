@@ -55,6 +55,7 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
+            runAsUser: 1000      # the "node" user in node:20-alpine
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -113,6 +114,7 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
+            runAsUser: 1000      # the "node" user in node:20-alpine
 ---
 # Stable Service: the CI/CD pipeline switches 'color' to move traffic (Blue-Green)
 apiVersion: v1
