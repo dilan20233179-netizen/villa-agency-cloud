@@ -1,0 +1,11 @@
+{
+  "name": "agent-service",
+  "version": "1.0.0",
+  "description": "KandyHomes Agent Service - manages real-estate agents",
+  "main": "index.js",
+  "scripts": { "start": "node index.js" },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mysql2": "^3.11.5"
+  }
+}

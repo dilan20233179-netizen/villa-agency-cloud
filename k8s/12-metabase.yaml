@@ -1,0 +1,58 @@
+# Metabase dashboards reading from ClickHouse
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: metabase-data
+  namespace: kandyhomes
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources: { requests: { storage: 2Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metabase
+  namespace: kandyhomes
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: metabase }
+  template:
+    metadata:
+      labels: { app: metabase }
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: metabase
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-metabase:IMAGE_TAG
+          ports:
+            - containerPort: 3000
+          env:
+            - { name: MB_DB_FILE, value: /metabase-data/metabase.db }
+            - { name: JAVA_OPTS, value: "-Xmx768m" }
+          volumeMounts:
+            - { name: data, mountPath: /metabase-data }
+          resources:
+            requests: { cpu: 100m, memory: 768Mi }
+            limits: { memory: 1280Mi }
+          readinessProbe:
+            httpGet: { path: /api/health, port: 3000 }
+            initialDelaySeconds: 60
+            periodSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: metabase-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: metabase
+  namespace: kandyhomes
+spec:
+  type: NodePort          # reachable on <node-ip>:30300 (restricted by the cloud firewall)
+  selector: { app: metabase }
+  ports:
+    - port: 3000
+      nodePort: 30300

@@ -1,0 +1,48 @@
+# ClickHouse - column-oriented OLAP database for the web analytics stream
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: kandyhomes
+spec:
+  serviceName: clickhouse
+  replicas: 1
+  selector:
+    matchLabels: { app: clickhouse }
+  template:
+    metadata:
+      labels: { app: clickhouse }
+    spec:
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:24.8
+          ports:
+            - containerPort: 8123
+          env:
+            - { name: CLICKHOUSE_USER, value: analytics }
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: { secretKeyRef: { name: kandyhomes-secrets, key: clickhouse-password } }
+            - { name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT, value: "1" }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/clickhouse }
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 1536Mi }
+          readinessProbe:
+            httpGet: { path: /ping, port: 8123 }
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 5Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  namespace: kandyhomes
+spec:
+  selector: { app: clickhouse }
+  ports:
+    - port: 8123

@@ -1,0 +1,146 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: enquiry-service-blue
+  namespace: kandyhomes
+  labels: { app: enquiry-service, color: blue }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: enquiry-service, color: blue }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: enquiry-service, color: blue }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: enquiry-service, color: blue }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: enquiry-service
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-enquiry-service:IMAGE_TAG
+          ports:
+            - containerPort: 3003
+          env:
+            - name: DB_HOST
+              value: "mysql"
+            - name: DB_NAME
+              value: "enquirydb"
+            - name: DB_USER
+              value: "enquiry_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: enquiry-db-password }
+            - name: PROPERTY_SERVICE_URL
+              value: "http://property-service:3001"
+            - name: ENQUIRY_THRESHOLD
+              valueFrom:
+                configMapKeyRef: { name: kandyhomes-config, key: ENQUIRY_THRESHOLD }
+            - name: NOTIFY_FUNCTION_URL
+              valueFrom:
+                configMapKeyRef: { name: kandyhomes-config, key: NOTIFY_FUNCTION_URL }
+            - name: NOTIFY_FUNCTION_KEY
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: notify-function-key }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 3003 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 3003 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: enquiry-service-green
+  namespace: kandyhomes
+  labels: { app: enquiry-service, color: green }
+spec:
+  replicas: 0
+  selector:
+    matchLabels: { app: enquiry-service, color: green }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: enquiry-service, color: green }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: enquiry-service, color: green }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: enquiry-service
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-enquiry-service:IMAGE_TAG
+          ports:
+            - containerPort: 3003
+          env:
+            - name: DB_HOST
+              value: "mysql"
+            - name: DB_NAME
+              value: "enquirydb"
+            - name: DB_USER
+              value: "enquiry_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: enquiry-db-password }
+            - name: PROPERTY_SERVICE_URL
+              value: "http://property-service:3001"
+            - name: ENQUIRY_THRESHOLD
+              valueFrom:
+                configMapKeyRef: { name: kandyhomes-config, key: ENQUIRY_THRESHOLD }
+            - name: NOTIFY_FUNCTION_URL
+              valueFrom:
+                configMapKeyRef: { name: kandyhomes-config, key: NOTIFY_FUNCTION_URL }
+            - name: NOTIFY_FUNCTION_KEY
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: notify-function-key }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 3003 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 3003 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+# Stable Service: the CI/CD pipeline switches 'color' to move traffic (Blue-Green)
+apiVersion: v1
+kind: Service
+metadata:
+  name: enquiry-service
+  namespace: kandyhomes
+  labels: { app: enquiry-service }
+spec:
+  selector: { app: enquiry-service, color: blue }
+  ports:
+    - port: 3003
+      targetPort: 3003

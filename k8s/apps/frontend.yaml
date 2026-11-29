@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-blue
+  namespace: kandyhomes
+  labels: { app: frontend, color: blue }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend, color: blue }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: frontend, color: blue }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: frontend, color: blue }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: frontend
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-frontend:IMAGE_TAG
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-green
+  namespace: kandyhomes
+  labels: { app: frontend, color: green }
+spec:
+  replicas: 0
+  selector:
+    matchLabels: { app: frontend, color: green }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: frontend, color: green }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: frontend, color: green }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: frontend
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-frontend:IMAGE_TAG
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+# Stable Service: the CI/CD pipeline switches 'color' to move traffic (Blue-Green)
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: kandyhomes
+  labels: { app: frontend }
+spec:
+  selector: { app: frontend, color: blue }
+  ports:
+    - port: 80
+      targetPort: 80

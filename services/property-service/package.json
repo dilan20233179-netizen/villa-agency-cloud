@@ -1,0 +1,11 @@
+{
+  "name": "property-service",
+  "version": "1.0.0",
+  "description": "KandyHomes Property Service - stores and updates property listings",
+  "main": "index.js",
+  "scripts": { "start": "node index.js" },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mysql2": "^3.11.5"
+  }
+}

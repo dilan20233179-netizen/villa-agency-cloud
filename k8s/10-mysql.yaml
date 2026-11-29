@@ -1,0 +1,78 @@
+# MySQL for transactional data. One server, one database + user per microservice.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init
+  namespace: kandyhomes
+data:
+  init.sh: |
+    #!/bin/bash
+    mysql -uroot -p"$MYSQL_ROOT_PASSWORD" <<SQL
+    CREATE DATABASE IF NOT EXISTS propertydb;
+    CREATE DATABASE IF NOT EXISTS agentdb;
+    CREATE DATABASE IF NOT EXISTS enquirydb;
+    CREATE USER IF NOT EXISTS 'property_user'@'%' IDENTIFIED BY '$PROPERTY_DB_PASSWORD';
+    CREATE USER IF NOT EXISTS 'agent_user'@'%'    IDENTIFIED BY '$AGENT_DB_PASSWORD';
+    CREATE USER IF NOT EXISTS 'enquiry_user'@'%'  IDENTIFIED BY '$ENQUIRY_DB_PASSWORD';
+    GRANT ALL PRIVILEGES ON propertydb.* TO 'property_user'@'%';
+    GRANT ALL PRIVILEGES ON agentdb.*    TO 'agent_user'@'%';
+    GRANT ALL PRIVILEGES ON enquirydb.*  TO 'enquiry_user'@'%';
+    FLUSH PRIVILEGES;
+    SQL
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: kandyhomes
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels: { app: mysql }
+  template:
+    metadata:
+      labels: { app: mysql }
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: kandyhomes-secrets, key: mysql-root-password } }
+            - name: PROPERTY_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: kandyhomes-secrets, key: property-db-password } }
+            - name: AGENT_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: kandyhomes-secrets, key: agent-db-password } }
+            - name: ENQUIRY_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: kandyhomes-secrets, key: enquiry-db-password } }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { memory: 768Mi }
+          readinessProbe:
+            exec: { command: ["sh", "-c", "mysqladmin ping -uroot -p\"$MYSQL_ROOT_PASSWORD\""] }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+      volumes:
+        - name: init
+          configMap: { name: mysql-init, defaultMode: 0755 }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 5Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: kandyhomes
+spec:
+  selector: { app: mysql }
+  ports:
+    - port: 3306

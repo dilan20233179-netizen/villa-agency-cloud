@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-service-blue
+  namespace: kandyhomes
+  labels: { app: agent-service, color: blue }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: agent-service, color: blue }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: agent-service, color: blue }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: agent-service, color: blue }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: agent-service
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-agent-service:IMAGE_TAG
+          ports:
+            - containerPort: 3002
+          env:
+            - name: DB_HOST
+              value: "mysql"
+            - name: DB_NAME
+              value: "agentdb"
+            - name: DB_USER
+              value: "agent_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: agent-db-password }
+            - name: PROPERTY_SERVICE_URL
+              value: "http://property-service:3001"
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 3002 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 3002 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-service-green
+  namespace: kandyhomes
+  labels: { app: agent-service, color: green }
+spec:
+  replicas: 0
+  selector:
+    matchLabels: { app: agent-service, color: green }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: agent-service, color: green }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: agent-service, color: green }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: agent-service
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-agent-service:IMAGE_TAG
+          ports:
+            - containerPort: 3002
+          env:
+            - name: DB_HOST
+              value: "mysql"
+            - name: DB_NAME
+              value: "agentdb"
+            - name: DB_USER
+              value: "agent_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: agent-db-password }
+            - name: PROPERTY_SERVICE_URL
+              value: "http://property-service:3001"
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 3002 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 3002 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+# Stable Service: the CI/CD pipeline switches 'color' to move traffic (Blue-Green)
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-service
+  namespace: kandyhomes
+  labels: { app: agent-service }
+spec:
+  selector: { app: agent-service, color: blue }
+  ports:
+    - port: 3002
+      targetPort: 3002

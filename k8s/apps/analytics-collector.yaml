@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-collector-blue
+  namespace: kandyhomes
+  labels: { app: analytics-collector, color: blue }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: analytics-collector, color: blue }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: analytics-collector, color: blue }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: analytics-collector, color: blue }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: analytics-collector
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-analytics-collector:IMAGE_TAG
+          ports:
+            - containerPort: 3004
+          env:
+            - name: CLICKHOUSE_URL
+              value: "http://clickhouse:8123"
+            - name: CLICKHOUSE_DB
+              value: "kandyhomes"
+            - name: CLICKHOUSE_USER
+              value: "analytics"
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: clickhouse-password }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 3004 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 3004 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-collector-green
+  namespace: kandyhomes
+  labels: { app: analytics-collector, color: green }
+spec:
+  replicas: 0
+  selector:
+    matchLabels: { app: analytics-collector, color: green }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: analytics-collector, color: green }
+    spec:
+      # Spread replicas across nodes so one node failure does not take the service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: analytics-collector, color: green }
+      imagePullSecrets:
+        - name: ghcr-pull   # only needed if the GHCR images are private
+      containers:
+        - name: analytics-collector
+          image: ghcr.io/GITHUB_OWNER/kandyhomes-analytics-collector:IMAGE_TAG
+          ports:
+            - containerPort: 3004
+          env:
+            - name: CLICKHOUSE_URL
+              value: "http://clickhouse:8123"
+            - name: CLICKHOUSE_DB
+              value: "kandyhomes"
+            - name: CLICKHOUSE_USER
+              value: "analytics"
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: kandyhomes-secrets, key: clickhouse-password }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 3004 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 3004 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+# Stable Service: the CI/CD pipeline switches 'color' to move traffic (Blue-Green)
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-collector
+  namespace: kandyhomes
+  labels: { app: analytics-collector }
+spec:
+  selector: { app: analytics-collector, color: blue }
+  ports:
+    - port: 3004
+      targetPort: 3004
