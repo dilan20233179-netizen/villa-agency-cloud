@@ -6,4 +6,4 @@ metadata:
 data:
   ENQUIRY_THRESHOLD: "10"
   # Set to the serverless function URL (AWS Lambda Function URL) after it is created
-  NOTIFY_FUNCTION_URL: ""
+  NOTIFY_FUNCTION_URL: "https://2c4j4kmuw2ssvxbz5cud3vvycq0lopwr.lambda-url.eu-north-1.on.aws/"
